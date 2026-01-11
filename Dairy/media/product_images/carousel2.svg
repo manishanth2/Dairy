@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="500" viewBox="0 0 1200 500">
+  <rect width="1200" height="500" fill="#fffaf0"/>
+  <g transform="translate(70,60)">
+    <circle cx="160" cy="160" r="130" fill="#fff" stroke="#ffe9c7"/>
+    <path d="M160 60 C200 60, 220 120, 160 140 C100 120, 120 60, 160 60 Z" fill="#ffd27a"/>
+    <rect x="120" y="200" width="80" height="120" rx="40" fill="#fff" stroke="#f7e7c3"/>
+  </g>
+  <g transform="translate(460,100)">
+    <text x="0" y="40" font-family="Poppins, sans-serif" font-size="42" fill="#5a3b00" font-weight="700">Daily Delivered</text>
+    <text x="0" y="90" font-family="Poppins, sans-serif" font-size="20" fill="#6f5b43">Your favorite dairy products, straight to your door.</text>
+  </g>
+  <g transform="translate(960,360)">
+    <text x="0" y="0" font-family="Poppins, sans-serif" font-size="14" fill="#b09372">Fresh • Local • Natural</text>
+  </g>
+</svg>

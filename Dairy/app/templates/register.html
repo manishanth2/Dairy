@@ -6,7 +6,7 @@
     <title>Document</title>
 </head>
 <body>
-    <form method="post" action="">
+    <form method="post" action="" enctype="multipart/form-data">
         {% csrf_token %}
 
         <label for="">Name</label>
@@ -19,7 +19,10 @@
         <input type="number" name="quantity" id="">
 
         <label for="">Price</label>
-        <input type="number" name="price" id="">
+        <input type="number" name="price" id="" step="0.01">
+
+        <label for="">Image (optional)</label>
+        <input type="file" name="image" accept="image/*">
         <button type="submit">Submit</button>
     </form>
 </body>

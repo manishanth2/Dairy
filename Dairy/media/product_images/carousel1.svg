@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="500" viewBox="0 0 1200 500">
+  <rect width="1200" height="500" fill="#f6fbff"/>
+  <g transform="translate(80,60)">
+    <rect x="0" y="0" width="360" height="380" rx="20" fill="#ffffff" stroke="#e6eef8"/>
+    <g transform="translate(60,40)">
+      <ellipse cx="120" cy="190" rx="80" ry="100" fill="#fff" stroke="#f0f8ff"/>
+      <rect x="92" y="40" width="56" height="100" rx="10" fill="#fff" stroke="#f0f8ff"/>
+      <rect x="110" y="12" width="20" height="28" rx="6" fill="#fff" stroke="#f0f8ff"/>
+      <circle cx="120" cy="90" r="8" fill="#007bff"/>
+    </g>
+  </g>
+  <g transform="translate(500,80)">
+    <text x="0" y="40" font-family="Poppins, sans-serif" font-size="44" fill="#0b3b7a" font-weight="700">Farm Fresh Goodness</text>
+    <text x="0" y="90" font-family="Poppins, sans-serif" font-size="22" fill="#405d7a">Pure milk and handcrafted dairy products</text>
+    <rect x="0" y="110" rx="8" ry="8" width="220" height="50" fill="#ffc107"/>
+    <text x="110" y="142" font-family="Poppins, sans-serif" font-size="18" fill="#072040" font-weight="600" text-anchor="middle">Shop Now</text>
+  </g>
+  <g transform="translate(980,340)">
+    <text x="0" y="0" font-family="Poppins, sans-serif" font-size="14" fill="#8aa0b6">© Dairy Delights</text>
+  </g>
+</svg>

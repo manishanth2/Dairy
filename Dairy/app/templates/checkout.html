@@ -29,7 +29,6 @@
     
     <button id="pay-button">Pay Now</button>
     
-    <!-- Hidden form to submit payment data -->
     <form action="{% url 'payment_success' %}" method="POST" id="razorpay-form">
         {% csrf_token %}
         <input type="hidden" name="razorpay_payment_id" id="razorpay_payment_id">

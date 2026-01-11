@@ -9,26 +9,4 @@ class Migration(migrations.Migration):
     dependencies = [
         ('app', '0005_rename_description_dairyorder_product'),
     ]
-
-    operations = [
-        migrations.CreateModel(
-            name='Order',
-            fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('total_amount', models.FloatField()),
-                ('status', models.CharField(default='Pending', max_length=50)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='app.user')),
-            ],
-        ),
-        migrations.CreateModel(
-            name='OrderItem',
-            fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('quantity', models.IntegerField()),
-                ('price', models.FloatField()),
-                ('order', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='app.order')),
-                ('product', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='app.dairyorder')),
-            ],
-        ),
-    ]
+    operations = []

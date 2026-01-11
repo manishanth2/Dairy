@@ -1,121 +1,150 @@
-from django.shortcuts import render,redirect
+from django.shortcuts import render, redirect, get_object_or_404
 from django.http import HttpResponse
-from .models import DairyOrder,User,Order,OrderItem
-# Create your views here.
-import razorpay
+from decimal import Decimal, InvalidOperation
+from django.db import IntegrityError
+from django.contrib import messages
+from django.contrib.auth.hashers import make_password, check_password
+import random
+import time
+from django.core.mail import send_mail
 from django.conf import settings
-from django.views.decorators.csrf import csrf_exempt
+
+from .models import DairyOrder, Order, OrderItem, User
+
 
 def home(request):
-    products=DairyOrder.objects.all()
-    return render(request,"home.html",{"products":products})
+    products = DairyOrder.objects.all()
+    return render(request, "home.html", {"products": products})
+
 
 def save_dairy(request):
     if request.method == "POST":
-        name=request.POST.get("name")
-        product=request.POST.get("product")
-        quantity=request.POST.get("quantity")
-        price=request.POST.get("price")
+        name = request.POST.get("name", "").strip()
+        product = request.POST.get("product", "").strip()
+        try:
+            quantity = int(request.POST.get("quantity", 1))
+        except (ValueError, TypeError):
+            quantity = 1
+        try:
+            price = Decimal(request.POST.get("price", "0.00"))
+        except (InvalidOperation, TypeError):
+            price = Decimal('0.00')
 
-        print(f"Received order - Name: {name}, Product: {product}, Quantity: {quantity}, Price: {price}")
+        image = request.FILES.get('image')
 
         DairyOrder.objects.create(
             name=name,
             product=product,
             quantity=quantity,
-            price=price
+            price=price,
+            image=image
         )
 
-        return HttpResponse("Dairy order saved successfully!")
+        return redirect('product_list')
+
     return render(request, "register.html")
 
+
 def product_list(request):
-    products=DairyOrder.objects.all()
-    for i in products:
-        print(i.name,i.product,i.quantity,i.price,i.image)
-    return render(request,"product_list.html",{"products":products})
+    products = DairyOrder.objects.all()
+    return render(request, "product_list.html", {"products": products})
+
 
 def user_register(request):
-    if request.method=="POST":
-        username=request.POST.get("name")
-        email=request.POST.get("email")
-        password=request.POST.get("password")
-        phone=request.POST.get("phone")
-        print(f"user details: {username},{email},{password} {phone}")
-        User.objects.create(
-            name=username,
-            email=email,
-            password=password,
-            phone=phone
-        )
-        return redirect('login')#after registration redirect to login page
-    return render(request,"user_register.html")
+    if request.method == "POST":
+        username = request.POST.get("name", "").strip()
+        email = request.POST.get("email", "").strip()
+        password = request.POST.get("password", "")
+        phone = request.POST.get("phone", "").strip()
+
+        if not username or not email or not password:
+            return render(request, "user_register.html", {"error": "Please fill all required fields."})
+
+        if User.objects.filter(email=email).exists():
+            return render(request, "user_register.html", {"error": "Email already registered."})
+
+        try:
+            hashed = make_password(password)
+            user = User.objects.create(
+                name=username,
+                email=email,
+                password=hashed,
+                phone=phone
+            )
+        except IntegrityError:
+            return render(request, "user_register.html", {"error": "Unable to register user. Try again."})
+
+        otp = str(random.randint(100000, 999999))
+        request.session['otp_code'] = otp
+        request.session['otp_user_id'] = user.id
+        request.session['otp_expires'] = int(time.time()) + 300  # 5 minutes
+        request.session['otp_attempts'] = 0
+        _send_otp_email(request, email, otp)
+
+        return redirect('otp')
+
+    return render(request, "user_register.html")
+
 
 def login(request):
-    if request.method=="POST":
-        email=request.POST.get("email")
-        password=request.POST.get("password")
-        print(f"login details: {email},{password}")
+    if request.method == "POST":
+        email = request.POST.get("email", "").strip()
+        password = request.POST.get("password", "")
+
         try:
-            user=User.objects.get(email=email,password=password)
-            #store user session
-            request.session['user_id']=user.id
-            request.session['user_email']=user.email
-            print(request.session['user_email'])
-            return redirect('home')#after login redirect to home page
+            user = User.objects.get(email=email)
         except User.DoesNotExist:
-            return render(request,"login.html",{"error":"Invalid credentials"})
-    return render(request,"login.html")
+            return render(request, "login.html", {"error": "Invalid credentials"})
+
+        if not check_password(password, user.password):
+            return render(request, "login.html", {"error": "Invalid credentials"})
+
+    
+        request.session['user_id'] = user.id
+        request.session['user_email'] = user.email
+        return redirect('home')
+
+    return render(request, "login.html")
+
 
 def logout(request):
-    #clear all session data
     request.session.flush()
     return redirect('login')
 
-def add_to_cart(request,pid):
-    cart=request.session.get('cart',{})
-    #if product already in cart, increment quantity
-    if str(pid) in cart:
-        cart[str(pid)]+=1
-    else:
-        cart[str(pid)]=1
 
-    request.session['cart']=cart
-    print("current cart:",request.session['cart'])
+def add_to_cart(request, pid):
+    try:
+        product = DairyOrder.objects.get(pk=pid)
+    except DairyOrder.DoesNotExist:
+        messages.error(request, "Product not found.")
+        return redirect('product_list')
+
+    cart = request.session.get('cart', {})
+    pid_str = str(pid)
+    cart[pid_str] = cart.get(pid_str, 0) + 1
+
+    request.session['cart'] = cart
     return redirect('cart')
+
+
+
 
 def cart_page(request):
-    cart=request.session.get('cart',{})
-    items=[]
-    total=0
-    for pid,quantity in cart.items():
-        product=DairyOrder.objects.get(id=pid)
-        amount=product.price*quantity
-        total+=amount
-        items.append({
-            'product':product,
-            'quantity':quantity,
-            'amount':amount
-        })
-    return render(request,'cart.html',{'items':items,'total':total})
-
-def remove_from_cart(request,pid):
-    cart=request.session.get('cart',{})
-    if str(pid) in cart:
-        del cart[str(pid)]
-    request.session['cart']=cart
-    return redirect('cart')
-
-def checkout(request):
     cart = request.session.get('cart', {})
-    if not cart:
-        return redirect('cart')
-
     items = []
-    total = 0
+    total = Decimal('0.00')
+    for pid_str, quantity in cart.items():
+        try:
+            pid = int(pid_str)
+        except (ValueError, TypeError):
+            continue
 
-    for pid, quantity in cart.items():
-        product = DairyOrder.objects.get(id=pid)
+        try:
+            product = DairyOrder.objects.get(id=pid)
+        except DairyOrder.DoesNotExist:
+            
+            continue
+
         amount = product.price * quantity
         total += amount
         items.append({
@@ -124,239 +153,187 @@ def checkout(request):
             'amount': amount
         })
 
-    print(f"DEBUG: Cart total = {total}")
-    print(f"DEBUG: Razorpay Key = {settings.RAZORPAY_KEY_ID}")
-    
-    # 🔹 Razorpay client
-    try:
-        client = razorpay.Client(
-            auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)
-        )
-        
-        # 🔹 Create Razorpay Order (amount in paise)
-        razorpay_order = client.order.create({
-            "amount": int(total * 100),
-            "currency": "INR",
-            "payment_capture": "1",
-            "notes": {
-                "user_id": str(request.session.get('user_id'))
-            }
-        })
-        
-        print(f"DEBUG: Razorpay order created = {razorpay_order}")
-        
-    except Exception as e:
-        print(f"ERROR creating Razorpay order: {e}")
-        return render(request, 'checkout.html', {
-            'items': items,
-            'total': total,
-            'error': f'Payment gateway error: {str(e)}'
-        })
+    return render(request, 'cart.html', {'items': items, 'total': total})
 
-    return render(request, 'checkout.html', {
-        'items': items,
-        'total': total,
-        'razorpay_order_id': razorpay_order['id'],
-        'razorpay_key': settings.RAZORPAY_KEY_ID,
-        'user': request.session.get('user_email', 'test@example.com')
-    })
 
+def remove_from_cart(request, pid):
+    cart = request.session.get('cart', {})
+    pid_str = str(pid)
+    if pid_str in cart:
+        del cart[pid_str]
+        request.session['cart'] = cart
+
+    return redirect('cart')
+
+def checkout(request):
+    cart = request.session.get('cart', {})
+    if not cart:
+        messages.error(request, "Your cart is empty.")
+        return redirect('cart')
+
+    items = []
+    total = 0
+    for pid,quantity in cart.items():
+        product = DairyOrder.objects.get(id=pid)
+        amount = product.price * quantity
+        total += amount
+        items.append({
+            'product': product,
+            'quantity': quantity,
+            'amount': amount
+        })
+    return render(request, 'checkout.html', {'items': items, 'total': total})
 def place_order(request):
     if request.method == "POST":
-        cart=request.session.get('cart',{})
+        cart = request.session.get('cart', {})
         if not cart:
-            return redirect('cart')  # If cart is empty, redirect to cart page
-        user_id=request.session.get('user_id')
-        user=User.objects.get(id=user_id)
-        total=0
+            return redirect('cart')
+        user_id = request.session.get('user_id')
+        user = User.objects.get(id=user_id)
+        total = 0
         for pid,quantity in cart.items():
-            product=DairyOrder.objects.get(id=pid)
-            amount=product.price*quantity
-            total+=amount
+            product = DairyOrder.objects.get(id=pid)
+            amount = product.price * quantity
+            total += amount
         order=Order.objects.create(
             user=user,
-            total_amount=total,
+            total=amount,
             status='Pending'
         )
-        #save order items
-        for pid,quantity in cart.items():
-            product=DairyOrder.objects.get(id=pid)
+
+        for pid, quantity in cart.items():
+            product = DairyOrder.objects.get(id=pid)
             OrderItem.objects.create(
                 order=order,
                 product=product,
                 quantity=quantity,
                 price=product.price
             )
-        #clear cart
-        request.session['cart']={}
-        return render(request,'order_success.html',{'order':order})
-    return redirect('cart')  # If not POST, redirect to cart page
-def order_success(request):
-    return render(request,'order_success.html')
-def my_orders(request):
-    user_id=request.session.get('user_id')
-    orders=Order.objects.filter(user__id=user_id).order_by("-id")
-    return render(request,'my_orders.html',{'orders':orders})
-
-@csrf_exempt
-def razorpay_success(request):
-    if request.method == "POST":
-        razorpay_order_id = request.POST.get("razorpay_order_id")
-        razorpay_payment_id = request.POST.get("razorpay_payment_id")
-        razorpay_signature = request.POST.get("razorpay_signature")
-
-        cart = request.session.get('cart', {})
-        user_id = request.session.get('user_id')
-        user = User.objects.get(id=user_id)
-
-        total = 0
-        for pid, qty in cart.items():
-            product = DairyOrder.objects.get(id=pid)
-            total += product.price * qty
-
-        # 🔹 Save order as PAID
-        order = Order.objects.create(
-            user=user,
-            total_amount=total,
-            status="Paid",
-            razorpay_order_id=razorpay_order_id,
-            razorpay_payment_id=razorpay_payment_id,
-            razorpay_signature=razorpay_signature
-        )
-
-        for pid, qty in cart.items():
-            product = DairyOrder.objects.get(id=pid)
-            OrderItem.objects.create(
-                order=order,
-                product=product,
-                quantity=qty,
-                price=product.price
-            )
 
         request.session['cart'] = {}
+        return render(request, 'order_success.html', {'order': order})          
+    return redirect('cart') 
+def order_success(request):
+    return render(request, 'order_success.html')
+def my_orders(request):
+    user_id = request.session.get('user_id')
+    orders = Order.objects.filter(user_id=user_id).order_by('-id')
+    return render(request, 'my_orders.html', {'orders': orders})
 
-        return render(request, "order_success.html", {"order": order})
-import razorpay
-from django.conf import settings
-from django.views.decorators.csrf import csrf_exempt
+OTP_EXPIRY_SECONDS = 300
+OTP_MAX_ATTEMPTS = 3
 
-@csrf_exempt
-def payment_success(request):
-    if request.method == "POST":
-        razorpay_payment_id = request.POST.get("razorpay_payment_id")
-        razorpay_order_id = request.POST.get("razorpay_order_id")
-        razorpay_signature = request.POST.get("razorpay_signature")
-        
-        cart = request.session.get('cart', {})
-        user_id = request.session.get('user_id')
-        
-        if not user_id:
-            return redirect('login')
-            
-        if not cart:
-            return render(request, 'order_success.html', {
-                'error': 'Your cart is empty'
-            })
 
-        # ✅ Verify signature
-        client = razorpay.Client(auth=(
-            settings.RAZORPAY_KEY_ID,
-            settings.RAZORPAY_KEY_SECRET
-        ))
+def _otp_pending(request):
+    return bool(request.session.get('otp_code') and request.session.get('otp_user_id'))
 
-        try:
-            # Verify payment signature
-            params_dict = {
-                'razorpay_order_id': razorpay_order_id,
-                'razorpay_payment_id': razorpay_payment_id,
-                'razorpay_signature': razorpay_signature
-            }
-            
-            client.utility.verify_payment_signature(params_dict)
-            
-        except razorpay.errors.SignatureVerificationError as e:
-            print(f"Signature verification failed: {e}")
-            return render(request, 'payment_failed.html', {
-                'error': 'Payment verification failed. Please contact support.'
-            })
-        except Exception as e:
-            print(f"Error in payment verification: {e}")
-            return render(request, 'payment_failed.html', {
-                'error': 'Payment processing error.'
-            })
 
-        # ✅ Check if order already exists
-        if Order.objects.filter(razorpay_order_id=razorpay_order_id).exists():
-            order = Order.objects.get(razorpay_order_id=razorpay_order_id)
-            return render(request, 'order_success.html', {'order': order})
+def _clear_otp(request):
+    for k in ('otp_code', 'otp_user_id', 'otp_expires', 'otp_attempts'):
+        request.session.pop(k, None)
 
-        # ✅ Get user and create order
-        try:
-            user = User.objects.get(id=user_id)
-            
-            # Calculate total from cart
-            total = 0
-            for pid, qty in cart.items():
-                product = DairyOrder.objects.get(id=pid)
-                total += product.price * qty
 
-            # ✅ Save order
-            order = Order.objects.create(
-                user=user,
-                total_amount=total,
-                status="Paid",
-                razorpay_order_id=razorpay_order_id,
-                razorpay_payment_id=razorpay_payment_id,
-                razorpay_signature=razorpay_signature
-            )
-
-            # ✅ Save order items
-            for pid, qty in cart.items():
-                product = DairyOrder.objects.get(id=pid)
-                OrderItem.objects.create(
-                    order=order,
-                    product=product,
-                    quantity=qty,
-                    price=product.price
-                )
-
-            # ✅ Clear cart
-            request.session['cart'] = {}
-            if 'cart_total' in request.session:
-                del request.session['cart_total']
-            if 'razorpay_order_id' in request.session:
-                del request.session['razorpay_order_id']
-
-            return render(request, 'order_success.html', {'order': order})
-            
-        except Exception as e:
-            print(f"Error creating order: {e}")
-            return render(request, 'payment_failed.html', {
-                'error': 'Failed to create order. Please contact support.'
-            })
-
-    return redirect("checkout")
-
-def test_payment(request):
-    """Simple test view to check Razorpay integration"""
-    client = razorpay.Client(
-        auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)
-    )
-    
+def _send_otp_email(request, to_email, otp):
+    subject = "Your verification code"
+    message = f"Your verification code is: {otp}"
+    from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', None)
     try:
-        # Create a test order for ₹1
-        order = client.order.create({
-            "amount": 100,  # 1 rupee in paise
-            "currency": "INR",
-            "payment_capture": "1"
-        })
-        
-        print(f"Test order created: {order}")
-        
-        return render(request, 'test_payment.html', {
-            'order_id': order['id'],
-            'key': settings.RAZORPAY_KEY_ID
-        })
-        
-    except Exception as e:
-        return HttpResponse(f"<h3>Razorpay Error:</h3><pre>{str(e)}</pre>")
+        send_mail(subject, message, from_email, [to_email], fail_silently=False)
+        messages.success(request, "Verification code sent to your email.")
+        return True
+    except Exception:
+        messages.info(request, f"(Dev) Verification code: {otp}")
+        return False
+
+
+def otp_page(request):
+    if not _otp_pending(request):
+        messages.info(request, "No OTP pending. Please register or login.")
+        return redirect('user_register')
+    return render(request, 'Otp.html')
+
+
+def login_otp(request):
+    if request.method == 'POST':
+        email = request.POST.get('email', '').strip()
+        if not email:
+            return render(request, 'otp_login.html', {'error': 'Please provide your email.'})
+
+        try:
+            user = User.objects.get(email=email)
+        except User.DoesNotExist:
+            return render(request, 'otp_login.html', {'error': 'Email not registered. Please sign up.'})
+        otp = f"{random.randint(0, 999999):06d}"
+        request.session['otp_code'] = otp
+        request.session['otp_user_id'] = user.id
+        request.session['otp_expires'] = int(time.time()) + OTP_EXPIRY_SECONDS
+        request.session['otp_attempts'] = 1
+
+        _send_otp_email(request, user.email, otp)
+        return redirect('otp')
+
+    return render(request, 'otp_login.html')
+
+
+def verify_otp(request):
+    if request.method != 'POST':
+        return redirect('otp')
+
+    otp_parts = [request.POST.get(f'otp{i}') for i in range(1, 7)]
+    if not all(otp_parts):
+        messages.error(request, 'Please enter the complete 6-digit code.')
+        return redirect('otp')
+
+    entered = ''.join(ch for ch in otp_parts)
+    stored = request.session.get('otp_code')
+    expires = request.session.get('otp_expires', 0)
+    attempt = request.session.get('otp_attempts', 0)
+
+    if int(time.time()) > int(expires):
+        messages.error(request, 'OTP expired. Please resend the code.')
+        return redirect('otp')
+
+    if attempt >= 3:
+        messages.error(request, 'Too many attempts. Please resend the code.')
+        return redirect('otp')
+
+    if entered == stored:
+        user_id = request.session.get('otp_user_id')
+        if user_id:
+            request.session['user_id'] = user_id
+            try:
+                request.session['user_email'] = User.objects.get(id=user_id).email
+            except User.DoesNotExist:
+                pass
+
+        for k in ('otp_code', 'otp_user_id', 'otp_expires', 'otp_attempts'):
+            if k in request.session:
+                del request.session[k]
+
+        messages.success(request, 'Account verified and logged in.')
+        return redirect('home')
+
+    request.session['otp_attempts'] = attempt + 1
+    messages.error(request, 'Invalid code. Please try again.')
+    return redirect('otp')
+
+
+def resend_otp(request):
+    
+    user_id = request.session.get('otp_user_id')
+    if not user_id:
+        messages.info(request, 'No pending OTP to resend.')
+        return redirect('user_register')
+
+    otp = f"{random.randint(0, 999999):06d}"
+    request.session['otp_code'] = otp
+    request.session['otp_expires'] = int(time.time()) + OTP_EXPIRY_SECONDS
+    request.session['otp_attempts'] = 0
+
+    try:
+        user = User.objects.get(id=user_id)
+        _send_otp_email(request, user.email, otp)
+    except User.DoesNotExist:
+        messages.info(request, f'New verification code: {otp}')
+
+    return redirect('otp')

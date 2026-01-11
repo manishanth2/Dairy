@@ -50,7 +50,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-ROOT_URLCONF = 'Dairy.urls'
+ROOT_URLCONF = 'dairy.urls'
 
 TEMPLATES = [
     {
@@ -67,7 +67,7 @@ TEMPLATES = [
     },
 ]
 
-WSGI_APPLICATION = 'Dairy.wsgi.application'
+WSGI_APPLICATION = 'dairy.wsgi.application'
 
 
 # Database
@@ -125,5 +125,29 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-RAZORPAY_KEY_ID = "rzp_test_Rt4l6v6EqFLRoE"
-RAZORPAY_KEY_SECRET = "PFXIkrXelBhtx5D4zFyjSojH"
+
+# Email configuration for OTP delivery
+#
+# Production (recommended): set these environment variables on the server and
+# the code will use SMTP. Do NOT store plaintext credentials in source.
+import os
+
+EMAIL_BACKEND = os.environ.get('DJANGO_EMAIL_BACKEND',
+                              'django.core.mail.backends.console.EmailBackend')
+EMAIL_HOST = os.environ.get('DJANGO_EMAIL_HOST', 'smtp.example.com')
+EMAIL_PORT = int(os.environ.get('DJANGO_EMAIL_PORT', 587))
+EMAIL_HOST_USER = os.environ.get('DJANGO_EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('DJANGO_EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = os.environ.get('DJANGO_EMAIL_USE_TLS', 'True') == 'True'
+DEFAULT_FROM_EMAIL = os.environ.get('DJANGO_DEFAULT_FROM_EMAIL', 'noreply@example.com')
+
+# Quick notes:
+# - For local development use the console backend (default above) so OTPs are
+#   printed to the terminal.
+# - To enable real SMTP email, set environment variables, for example (PowerShell):
+#   $env:DJANGO_EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend';
+#   $env:DJANGO_EMAIL_HOST='smtp.gmail.com';
+#   $env:DJANGO_EMAIL_PORT='587';
+#   $env:DJANGO_EMAIL_HOST_USER='your@domain.com';
+#   $env:DJANGO_EMAIL_HOST_PASSWORD='yourpassword';
+#   $env:DJANGO_EMAIL_USE_TLS='True';

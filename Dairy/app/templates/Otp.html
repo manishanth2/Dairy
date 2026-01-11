@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width,initial-scale=1">
+		<title>Verify OTP</title>
+		<style>
+			body{font-family:Arial,Helvetica,sans-serif;background:#f7f7f7;margin:0;display:flex;align-items:center;justify-content:center;height:100vh;padding:20px}
+			.card{background:#fff;padding:20px;border-radius:8px;max-width:380px;width:100%;box-shadow:0 2px 8px rgba(0,0,0,0.06);}
+			h1{font-size:18px;margin:0 0 8px;color:#222}
+			p.lead{margin:0 0 16px;color:#666;font-size:13px}
+			.otp-row{display:flex;gap:8px;justify-content:center;margin-bottom:14px}
+			.otp-row input{width:46px;height:46px;text-align:center;font-size:18px;border:1px solid #ddd;border-radius:6px}
+			.otp-row input:focus{outline:2px solid #cfe8ff;border-color:#7fb7ff}
+			.actions{display:flex;gap:8px;justify-content:center}
+			.btn{padding:10px 14px;border-radius:6px;border:none;cursor:pointer;font-weight:600}
+			.btn-primary{background:#0b6efd;color:#fff}
+			.btn-secondary{background:#e9ecef;color:#333}
+			.small{font-size:12px;color:#777;text-align:center;margin-top:12px}
+			a.simple{color:#0b6efd;text-decoration:none;font-weight:600}
+			@media(max-width:420px){.otp-row input{width:40px;height:44px;font-size:16px}}
+		</style>
+	</head>
+	<body>
+		<div class="card">
+			<h1>Verify code</h1>
+			<p class="lead">Enter the 6-digit code sent to your device.</p>
+
+			<form method="post" action="{% url 'verify_otp' %}">
+				{% csrf_token %}
+				<div class="otp-row" aria-label="OTP code">
+					<input type="text" inputmode="numeric" pattern="\d" maxlength="1" name="otp1" autocomplete="one-time-code">
+					<input type="text" inputmode="numeric" pattern="\d" maxlength="1" name="otp2" autocomplete="one-time-code">
+					<input type="text" inputmode="numeric" pattern="\d" maxlength="1" name="otp3" autocomplete="one-time-code">
+					<input type="text" inputmode="numeric" pattern="\d" maxlength="1" name="otp4" autocomplete="one-time-code">
+					<input type="text" inputmode="numeric" pattern="\d" maxlength="1" name="otp5" autocomplete="one-time-code">
+					<input type="text" inputmode="numeric" pattern="\d" maxlength="1" name="otp6" autocomplete="one-time-code">
+				</div>
+
+				<div class="actions">
+					<button class="btn btn-primary" type="submit">Verify</button>
+					<a href="{% url 'resend_otp' %}" class="btn btn-secondary">Resend</a>
+				</div>
+
+				<div class="small">Didn't get the code? <a class="simple" href="{% url 'resend_otp' %}">Resend</a></div>
+			</form>
+		</div>
+
+		<script>
+			(function(){
+				const inputs = Array.from(document.querySelectorAll('.otp-row input'));
+				if(!inputs.length) return;
+				inputs.forEach((el, i)=>{
+					el.addEventListener('input', ()=>{
+						el.value = el.value.replace(/\D/g,'').slice(0,1);
+						if(el.value && i < inputs.length-1) inputs[i+1].focus();
+					});
+					el.addEventListener('keydown', e=>{
+						if(e.key === 'Backspace' && !el.value && i>0) inputs[i-1].focus();
+					});
+				});
+				inputs[0].addEventListener('paste', e=>{
+					e.preventDefault();
+					const text = (e.clipboardData||window.clipboardData).getData('text').replace(/\D/g,'').slice(0,inputs.length);
+					text.split('').forEach((ch, idx)=>{ if(inputs[idx]) inputs[idx].value=ch; });
+				});
+			})();
+		</script>
+	</body>
+</html>
